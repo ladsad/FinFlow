@@ -11,6 +11,7 @@ FinFlow is an event-driven, distributed financial transaction system built on Ja
 - **`ledger-service`**: Consumes `transactions.created`, enforces strict business validation and sliding-window rate limiting (>5 tx / 60s per account), persists state to PostgreSQL via Spring Data JPA, and emits outcome events to `transactions.processed`.
 - **`common`**: Shared Maven module holding immutable domain records, DTOs, enums, and JSON serialization configurations.
 - **Observability**: OpenTelemetry / Micrometer Tracing with W3C `traceparent` propagation across HTTP and Kafka to Jaeger, alongside structured JSON logging via Logstash to Elasticsearch and Kibana.
+- **Containerization & Orchestration**: Hardened multi-stage Dockerfiles, full-stack `docker-compose.yml` (KRaft Kafka, Postgres, Jaeger, ELK stack, services), and production-grade declarative Kubernetes manifests in `k8s/`.
 
 ---
 
@@ -20,7 +21,7 @@ FinFlow is an event-driven, distributed financial transaction system built on Ja
 |---|---|---|---|---|
 | **M1** | **Foundation & Common Domain** | Git repo initialization, root `.gitignore`, parent `pom.xml` (Java 21, Spring Boot 3.3.x), `common` module with shared DTOs, Enums, Kafka Event records, and 100% unit test coverage. | ✅ Completed | 2026-08-24 |
 | **M2** | **Microservices & Observability** | `transaction-service` REST endpoints, local store, Kafka producer/consumer; `ledger-service` Kafka consumer/producer, validation engine, sliding-window rate limiter, PostgreSQL JPA persistence; Micrometer tracing & Logback JSON logging. | ✅ Completed | 2026-08-24 |
-| **M3** | **Containerization & Orchestration** | Multi-stage Dockerfiles for both services, `docker-compose.yml` (Kafka KRaft, Postgres, Jaeger, ELK stack, services), declarative Kubernetes manifests in `k8s/` with health probes and resource limits. | ⏳ Planned | 2026-08-24 |
+| **M3** | **Containerization & Orchestration** | Multi-stage Dockerfiles for both services, `docker-compose.yml` (Kafka KRaft, Postgres, Jaeger, ELK stack, services), declarative Kubernetes manifests in `k8s/` with health probes and resource limits. | ✅ Completed | 2026-08-24 |
 | **M4** | **Automated Testing & Load Testing** | Unit tests, Testcontainers integration tests for Kafka & PostgreSQL, JaCoCo >= 80% line and branch coverage gate, k6 load testing script in `load-test/`. | ⏳ Planned | 2026-08-24 |
 | **M5** | **CI/CD, Documentation & Final Audit** | GitHub Actions CI workflow (`.github/workflows/ci.yml`), comprehensive `README.md` with ASCII/Mermaid flowcharts, setup guide, curl verification, Kibana RCA queries, and final repository audit. | ⏳ Planned | 2026-08-24 |
 
@@ -58,7 +59,21 @@ FinFlow is an event-driven, distributed financial transaction system built on Ja
 
 ---
 
-## 5. Architectural Decisions & Technical Standards
+## 5. Milestone 3 Execution Log
+
+| Timestamp (UTC) | Action / Task | Component | Description |
+|---|---|---|---|
+| 2026-08-24 05:50 | Container Architecture Planning | Architecture | Investigated Spring Boot 3 layered JAR extraction (`layertools`), Alpine JRE base images, KRaft Kafka orchestration, and Kubernetes production topologies. |
+| 2026-08-24 05:52 | Docker Ignore Policies | Repository | Created root and submodule `.dockerignore` files excluding `.git`, `.agents`, surefire reports, build classes, and IDE caches from image contexts. |
+| 2026-08-24 05:54 | Hardened Multi-Stage Dockerfiles | `Dockerfiles` | Implemented multi-stage Dockerfiles for `transaction-service` and `ledger-service` utilizing `eclipse-temurin:21-jre-alpine`, non-root user `appuser:10001:10001`, Spring Boot layertools 4-tier caching, dynamic RAM sizing (`MaxRAMPercentage=75.0`), and Actuator readiness health checks. |
+| 2026-08-24 05:56 | Infrastructure Init Configurations | `docker/` | Created `docker/postgres/init.sql` for DDL schema & composite index provisioning and `docker/logstash/logstash.conf` for JSON TCP log ingestion and routing to Elasticsearch. |
+| 2026-08-24 05:58 | Full-Stack Docker Compose | `docker-compose.yml` | Configured multi-container topology with Kafka 3.7.0 (KRaft single-node), `kafka-init` topic sidecar, PostgreSQL 16 Alpine, Jaeger 1.57 All-in-One, ELK stack 8.13.4, and microservices with health checks and `depends_on: service_healthy`. |
+| 2026-08-24 06:00 | Declarative Kubernetes Manifests | `k8s/` | Implemented production-ready YAML manifests in `k8s/`: `00-namespace.yaml`, `01-configmap.yaml`, `02-secret.yaml`, `10-postgres.yaml` (StatefulSet + PVC), `11-kafka.yaml`, `12-jaeger.yaml`, `13-elk.yaml`, `20-transaction-service.yaml` (2 replicas, NodePort), and `21-ledger-service.yaml` (2 replicas, ClusterIP). |
+| 2026-08-24 06:02 | Manifest & Syntax Verification | Verification | Validated all Kubernetes YAML manifests and Docker Compose configuration via python schema loader and `docker compose config`. |
+
+---
+
+## 6. Architectural Decisions & Technical Standards
 
 1. **Platform & Compiler**:
    - **Java 21 LTS**: Leverages Java record types for immutable event definitions and pattern matching capabilities.
@@ -81,4 +96,14 @@ FinFlow is an event-driven, distributed financial transaction system built on Ja
 
 5. **Distributed Observability**:
    - W3C `traceparent` and B3 context propagation across HTTP entry points and Kafka message headers using Micrometer Tracing.
-   - Correlation IDs (`X-Correlation-ID`) tracked across threads via Logback MDC and emitted in structured JSON logs.
+   - Correlation IDs (`X-Correlation-ID`) tracked across threads via Logback MDC and emitted in structured JSON logs to Logstash / Elasticsearch.
+
+6. **Containerization Strategy**:
+   - **Spring Boot Layered JARs (`layertools`)**: Extracted into 4 distinct layers (`dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`) yielding sub-second image builds and minimal transfer bandwidth.
+   - **Hardened Alpine JRE**: `eclipse-temurin:21-jre-alpine` provides a minimal attack surface (~190MB image size) with non-root execution (`appuser:10001:10001`) adhering to CIS Docker benchmark standards.
+   - **Container-Aware JVM Ergonomics**: Dynamic heap scaling via `-XX:MaxRAMPercentage=75.0`, low-pause G1 Garbage Collection with string deduplication (`-XX:+UseStringDeduplication`), rapid `/dev/urandom` entropy, and immediate fail-fast OOM exit (`-XX:+ExitOnOutOfMemoryError`).
+
+7. **Orchestration & Cloud-Native Topologies**:
+   - **ZooKeeper-less Kafka KRaft**: Single-node broker/controller architecture with a deterministic cluster UUID (`4L622nShTUiAnsYh0-dynA`) and an automated sidecar (`kafka-init`) ensuring idempotent topic provisioning with 3 partitions before dependent services boot.
+   - **Deterministic Kubernetes Ordering**: Manifests numbered `00` through `21` ensuring namespaces, configs, and secrets precede stateful storage, messaging, tracing, logging, and application deployments.
+   - **Health Probing & Fault Tolerance**: Actuator liveness and readiness probes (`/actuator/health/liveness`, `/actuator/health/readiness`) wired to Kubernetes probes and Compose healthchecks with graceful initial delays to prevent premature rollout churn.
