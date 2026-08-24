@@ -15,14 +15,14 @@ FinFlow is a production-grade, distributed, event-driven transaction processing 
 
 ```mermaid
 flowchart TD
-    Client([Client / API Gateway])
+    Client(["Client / API Gateway"])
     
     subgraph "Transaction Service (Port 8081)"
-        TC[TransactionController\nPOST /transactions\nGET /transactions/:id]
-        TS[TransactionService]
-        TP[Kafka Producer\ntransactions.created]
-        TC_Sub[Kafka Consumer\ntransactions.processed]
-        Store[(Local Concurrent\nState Store)]
+        TC["TransactionController<br>POST /transactions<br>GET /transactions/:id"]
+        TS["TransactionService"]
+        TP["Kafka Producer<br>transactions.created"]
+        TC_Sub["Kafka Consumer<br>transactions.processed"]
+        Store[("Local Concurrent<br>State Store")]
         
         TC --> TS
         TS --> TP
@@ -31,17 +31,17 @@ flowchart TD
     end
 
     subgraph "Kafka Event Backbone (KRaft)"
-        TopicCreated[[Topic: transactions.created\nPartitioned by accountId]]
-        TopicProcessed[[Topic: transactions.processed\nPartitioned by accountId]]
+        TopicCreated[["Topic: transactions.created<br>Partitioned by accountId"]]
+        TopicProcessed[["Topic: transactions.processed<br>Partitioned by accountId"]]
     end
 
     subgraph "Ledger Service (Port 8082)"
-        LC[Kafka Consumer\ntransactions.created]
-        VE[Validation Engine\n• Amount bounds\n• Velocity check]
-        RL[Sliding Window\nRate Limiter]
-        LS[LedgerService]
-        LP[Kafka Producer\ntransactions.processed]
-        PG[(PostgreSQL 16\nLedger DB)]
+        LC["Kafka Consumer<br>transactions.created"]
+        VE["Validation Engine<br>• Amount bounds<br>• Velocity check"]
+        RL["Sliding Window<br>Rate Limiter"]
+        LS["LedgerService"]
+        LP["Kafka Producer<br>transactions.processed"]
+        PG[("PostgreSQL 16<br>Ledger DB")]
         
         LC --> VE
         VE --> RL
@@ -51,8 +51,8 @@ flowchart TD
     end
 
     subgraph "Observability Stack"
-        Jaeger[Jaeger / OpenTelemetry Tracing\nUI: :16686]
-        ELK[ELK Stack\nElasticsearch :9200 | Kibana :5601]
+        Jaeger["Jaeger / OpenTelemetry Tracing<br>UI: :16686"]
+        ELK["ELK Stack<br>Elasticsearch :9200 | Kibana :5601"]
     end
 
     Client -->|1. Submit Transaction| TC
