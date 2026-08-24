@@ -109,10 +109,31 @@ class InMemoryTransactionRepositoryTest {
     }
 
     @Test
-    @DisplayName("Should throw IllegalArgumentException when saving null or record with null ID")
+    @DisplayName("Should throw IllegalArgumentException when saving null")
     void shouldThrowOnInvalidSave() {
         assertThatThrownBy(() -> repository.save(null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("Should return empty Optional when finding by null ID")
+    void shouldReturnEmptyWhenFindingByNullId() {
+        assertThat(repository.findById(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Should set default timestamp on updateStatus when processedAt is null")
+    void shouldSetDefaultTimestampOnUpdateStatusWhenProcessedAtNull() {
+        UUID id = UUID.randomUUID();
+        repository.save(createRecord(id, "ACC-NULL-TIME", "75.00", TransactionStatus.PENDING));
+
+        Optional<TransactionRecord> updated = repository.updateStatus(
+                id, TransactionStatus.PROCESSED, null, null
+        );
+
+        assertThat(updated).isPresent();
+        assertThat(updated.get().getStatus()).isEqualTo(TransactionStatus.PROCESSED);
+        assertThat(updated.get().getProcessedAt()).isNotNull();
     }
 
     @Test

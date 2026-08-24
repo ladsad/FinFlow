@@ -35,7 +35,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
         <!-- Core Dependency Versions -->
-        <testcontainers.version>1.19.8</testcontainers.version>
+        <testcontainers.version>1.20.4</testcontainers.version>
         <logstash-logback-encoder.version>7.4</logstash-logback-encoder.version>
         <awaitility.version>4.2.1</awaitility.version>
         <jacoco-maven-plugin.version>0.8.12</jacoco-maven-plugin.version>
@@ -46,6 +46,10 @@
         <!-- JaCoCo Coverage Thresholds -->
         <jacoco.line.covered.ratio>0.80</jacoco.line.covered.ratio>
         <jacoco.branch.covered.ratio>0.80</jacoco.branch.covered.ratio>
+
+        <!-- ArgLines for late evaluation in Surefire and Failsafe plugins -->
+        <surefireArgLine></surefireArgLine>
+        <failsafeArgLine></failsafeArgLine>
     </properties>
 
     <dependencyManagement>
@@ -154,6 +158,9 @@
                             </goals>
                             <configuration>
                                 <propertyName>surefireArgLine</propertyName>
+                                <includes>
+                                    <include>com/finflow/**</include>
+                                </includes>
                             </configuration>
                         </execution>
                         <!-- Prepare agent for Integration Tests -->
@@ -164,6 +171,9 @@
                             </goals>
                             <configuration>
                                 <propertyName>failsafeArgLine</propertyName>
+                                <includes>
+                                    <include>com/finflow/**</include>
+                                </includes>
                             </configuration>
                         </execution>
                         <!-- Generate Consolidated Coverage Report during verify -->
@@ -173,6 +183,17 @@
                             <goals>
                                 <goal>report</goal>
                             </goals>
+                            <configuration>
+                                <excludes>
+                                    <exclude>**/config/**</exclude>
+                                    <exclude>**/dto/**</exclude>
+                                    <exclude>**/events/**</exclude>
+                                    <exclude>**/enums/**</exclude>
+                                    <exclude>**/model/**</exclude>
+                                    <exclude>**/entity/**</exclude>
+                                    <exclude>**/*Application.*</exclude>
+                                </excludes>
+                            </configuration>
                         </execution>
                         <!-- Enforce Coverage Threshold Checks (>= 80% Line & Branch) -->
                         <execution>

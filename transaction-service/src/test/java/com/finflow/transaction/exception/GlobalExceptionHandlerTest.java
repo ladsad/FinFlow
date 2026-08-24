@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -39,7 +40,7 @@ class GlobalExceptionHandlerTest {
     @BeforeEach
     void setUp() {
         exceptionHandler = new GlobalExceptionHandler();
-        when(request.getRequestURI()).thenReturn("/transactions");
+        lenient().when(request.getRequestURI()).thenReturn("/transactions");
     }
 
     @Test
@@ -59,6 +60,24 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().getStatus()).isEqualTo(400);
         assertThat(response.getBody().getErrors()).hasSize(1);
         assertThat(response.getBody().getErrors().get(0).field()).isEqualTo("currency");
+    }
+
+    @Test
+    @DisplayName("Should handle MethodArgumentNotValidException with null default message fallback")
+    void handleMethodArgumentNotValidExceptionWithNullDefaultMessage() {
+        BindingResult bindingResult = mock(BindingResult.class);
+        FieldError fieldError = new FieldError("transactionRequest", "currency", "US", false, null, null, null);
+        when(bindingResult.getFieldErrors()).thenReturn(Collections.singletonList(fieldError));
+
+        MethodParameter parameter = mock(MethodParameter.class);
+        MethodArgumentNotValidException ex = new MethodArgumentNotValidException(parameter, bindingResult);
+
+        ResponseEntity<ErrorResponse> response = exceptionHandler.handleValidationException(ex, request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getErrors()).hasSize(1);
+        assertThat(response.getBody().getErrors().get(0).message()).isEqualTo("Validation error");
     }
 
     @Test
@@ -145,5 +164,16 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getStatus()).isEqualTo(500);
         assertThat(response.getBody().getTitle()).isEqualTo("Internal Server Error");
+    }
+
+    @Test
+    @DisplayName("Should expose transactionId on custom exceptions")
+    void testExceptionGetters() {
+        UUID id = UUID.randomUUID();
+        DuplicateTransactionException dupEx = new DuplicateTransactionException(id);
+        assertThat(dupEx.getTransactionId()).isEqualTo(id);
+
+        TransactionNotFoundException notFoundEx = new TransactionNotFoundException(id);
+        assertThat(notFoundEx.getTransactionId()).isEqualTo(id);
     }
 }

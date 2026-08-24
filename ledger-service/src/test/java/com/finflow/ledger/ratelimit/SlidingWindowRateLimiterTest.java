@@ -152,6 +152,27 @@ class SlidingWindowRateLimiterTest {
         }
 
         @Test
+        @DisplayName("Should handle null timestamp by defaulting to Instant.now()")
+        void shouldHandleNullTimestampInAllowAndCount() {
+            String account = "ACC-NULL-TS";
+            assertThat(rateLimiter.allowTransaction(account, null)).isTrue();
+            assertThat(rateLimiter.getCurrentCount(account, null)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("Should handle reset with null account gracefully")
+        void shouldHandleResetWithNullAccount() {
+            rateLimiter.reset((String) null); // should not throw
+        }
+
+        @Test
+        @DisplayName("Should correctly expose configuration getters")
+        void shouldExposeConfigurationGetters() {
+            assertThat(rateLimiter.getWindowDurationMillis()).isEqualTo(60000L);
+            assertThat(rateLimiter.getMaxRequests()).isEqualTo(5);
+        }
+
+        @Test
         @DisplayName("Should throw NullPointerException when accountId is null on allowTransaction")
         void shouldThrowOnNullAccount() {
             assertThatThrownBy(() -> rateLimiter.allowTransaction(null, Instant.now()))
