@@ -106,11 +106,12 @@ FinFlow is a distributed, event-driven transaction processing system built with 
 
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| 1 | **M1: Foundation & Common Domain** | Root Maven POM, common module (DTOs, Enums, Events), Git repo init | none | IN_PROGRESS |
-| 2 | **M2: Microservices & Observability** | `transaction-service`, `ledger-service`, domain logic, Kafka, Postgres, Tracing, JSON Logging | M1 | PLANNED |
+| 1 | **M1: Foundation & Common Domain** | Root Maven POM, common module (DTOs, Enums, Events), Git repo init | none | DONE |
+| 2 | **M2: Microservices & Observability** | `transaction-service`, `ledger-service`, domain logic, Kafka, Postgres, Tracing, JSON Logging | M1 | IN_PROGRESS |
 | 3 | **M3: Containerization & Orchestration** | Multi-stage Dockerfiles, `docker-compose.yml` (KRaft, Postgres, Jaeger, ELK), `k8s/` manifests | M2 | PLANNED |
 | 4 | **M4: Automated Testing & Load Testing** | Unit tests, Testcontainers integration tests, JaCoCo >= 80% check, k6 load test script | M2, M3 | PLANNED |
 | 5 | **M5: CI/CD, Documentation & Final Audit** | GitHub Actions CI (`.github/workflows/ci.yml`), `README.md`, full verification, final git commits | M1, M2, M3, M4 | PLANNED |
+
 
 ---
 
