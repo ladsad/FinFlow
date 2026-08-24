@@ -1,0 +1,14 @@
+**/.git
+**/.gitignore
+**/.agents
+**/target/classes
+**/target/test-classes
+**/target/generated-sources
+**/target/surefire-reports
+**/target/jacoco.exec
+**/.idea
+**/.vscode
+**/*.iml
+**/*.log
+.DS_Store
+Thumbs.db
