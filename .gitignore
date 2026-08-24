@@ -1,0 +1,183 @@
+# ==============================================================================
+# FinFlow Root .gitignore
+# Java 21 | Spring Boot 3 | Maven Multi-Module | Kafka | Docker | K8s | ELK
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Agent & Framework Metadata (Strictly Confidential & Local Only)
+# ------------------------------------------------------------------------------
+.agents/
+.gemini/
+.claude/
+.cursor/
+.windsurf/
+*.antigravity
+
+# ------------------------------------------------------------------------------
+# 2. Java & Maven Build Artifacts
+# ------------------------------------------------------------------------------
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.nar.asc
+*.nar.md5
+*.nar.sha1
+*.zip
+*.tar.gz
+*.rar
+
+# Maven Release & Versioning Temp Files
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/.develocity/
+
+# Maven Wrapper binaries (wrapper scripts mvnw/mvnw.cmd should remain tracked)
+.mvn/wrapper/maven-wrapper.jar
+
+# ------------------------------------------------------------------------------
+# 3. IDEs & Editors
+# ------------------------------------------------------------------------------
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.idea_modules/
+
+# Visual Studio Code
+.vscode/
+*.code-workspace
+
+# Eclipse
+.classpath
+.project
+.settings/
+.metadata/
+bin/
+tmp/
+
+# NetBeans
+nbproject/private/
+build/
+dist/
+nbbuild/
+
+# General Editor Temp Files
+*~
+*.swp
+*.swo
+*.bak
+*.orig
+*.rej
+
+# ------------------------------------------------------------------------------
+# 4. Docker, Compose & Container Local State
+# ------------------------------------------------------------------------------
+.docker/
+docker-compose.override.yml
+docker-compose*.local.yml
+docker/postgres/data/
+docker/logstash/data/
+docker/elasticsearch/data/
+docker/kibana/data/
+*.env
+!.env.example
+*.env.local
+*.env.*.local
+
+# ------------------------------------------------------------------------------
+# 5. Kubernetes & Cloud Credentials
+# ------------------------------------------------------------------------------
+*.kubeconfig
+kubeconfig*
+*.k8s.local
+helm/charts/*/charts/
+*.tfstate
+*.tfstate.*
+*.secret.yaml
+*.secret.yml
+
+# ------------------------------------------------------------------------------
+# 6. Security, Keys & Sensitive Certificates
+# ------------------------------------------------------------------------------
+*.pem
+*.key
+*.keystore
+*.p12
+*.jks
+*.crt
+*.cert
+*.der
+
+# ------------------------------------------------------------------------------
+# 7. Testing, Code Coverage & Profiling
+# ------------------------------------------------------------------------------
+# JaCoCo Execution & Reports
+jacoco.exec
+*.exec
+*.dump
+target/site/jacoco/
+target/site/jacoco-it/
+
+# Test Engine Dumps & Reports
+target/surefire-reports/
+target/failsafe-reports/
+test-output/
+
+# k6 Load Testing Output
+load-test/results/
+load-test/*.summary.json
+load-test/*.k6.json
+load-test/logs/
+
+# Testcontainers / Ryuk local dumps
+.testcontainers*
+
+# ------------------------------------------------------------------------------
+# 8. Logs & Observability
+# ------------------------------------------------------------------------------
+*.log
+logs/
+log/
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# ------------------------------------------------------------------------------
+# 9. Operating System Files
+# ------------------------------------------------------------------------------
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Linux
+.directory
+.fuse_hidden*
+.trash/
