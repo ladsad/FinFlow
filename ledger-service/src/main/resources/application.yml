@@ -1,0 +1,81 @@
+server:
+  port: 8081
+  shutdown: graceful
+
+spring:
+  application:
+    name: ledger-service
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/finflow_db}
+    username: ${SPRING_DATASOURCE_USERNAME:finflow}
+    password: ${SPRING_DATASOURCE_PASSWORD:finflow_password}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:org.postgresql.Driver}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:ledger-service-group}
+      auto-offset-reset: earliest
+      enable-auto-commit: true
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: "com.finflow.*,java.util,java.lang"
+    producer:
+      acks: all
+      retries: 10
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+finflow:
+  kafka:
+    topics:
+      transactions-created: transactions.created
+      transactions-processed: transactions.processed
+  rate-limiter:
+    window-seconds: 60
+    max-requests: 5
+  validation:
+    max-amount: 10000.00
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+    propagation:
+      type: b3,w3c
+    baggage:
+      correlation:
+        fields:
+          - correlationId
+          - accountId
+      remote-fields:
+        - correlationId
+        - accountId
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
