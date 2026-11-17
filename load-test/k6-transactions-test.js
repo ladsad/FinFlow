@@ -42,7 +42,7 @@ export const options = {
     // Phase 3: Sudden Spike Test (Burst to 150 VUs)
     spike_test: {
       executor: 'ramping-vus',
-      startTime: '3m 45s',
+      startTime: '3m45s',
       stages: [
         { duration: '10s', target: 10 },  // Baseline
         { duration: '15s', target: 150 }, // Rapid burst to 150 VUs

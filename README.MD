@@ -17,7 +17,7 @@ FinFlow is a production-grade, distributed, event-driven transaction processing 
 flowchart TD
     Client(["Client / API Gateway"])
     
-    subgraph "Transaction Service (Port 8081)"
+    subgraph "Transaction Service (Port 8080)"
         TC["TransactionController<br>POST /transactions<br>GET /transactions/:id"]
         TS["TransactionService"]
         TP["Kafka Producer<br>transactions.created"]
@@ -35,7 +35,7 @@ flowchart TD
         TopicProcessed[["Topic: transactions.processed<br>Partitioned by accountId"]]
     end
 
-    subgraph "Ledger Service (Port 8082)"
+    subgraph "Ledger Service (Port 8081)"
         LC["Kafka Consumer<br>transactions.created"]
         VE["Validation Engine<br>• Amount bounds<br>• Velocity check"]
         RL["Sliding Window<br>Rate Limiter"]
@@ -51,8 +51,8 @@ flowchart TD
     end
 
     subgraph "Observability Stack"
-        Jaeger["Jaeger / OpenTelemetry Tracing<br>UI: :16686"]
-        ELK["ELK Stack<br>Elasticsearch :9200 | Kibana :5601"]
+        Jaeger["Jaeger Tracing (Zipkin/OTLP)<br>UI: :16686 | Zipkin: :9411"]
+        ELK["ELK Stack<br>Logstash :5000 | ES :9200 | Kibana :5601"]
     end
 
     Client -->|1. Submit Transaction| TC
@@ -62,8 +62,8 @@ flowchart TD
     TopicProcessed -->|5. Update Local Status| TC_Sub
     Client -->|6. Query Status| TC
     
-    TS -.->|W3C Trace Context| Jaeger
-    LS -.->|W3C Trace Context| Jaeger
+    TS -.->|W3C / B3 Trace Context| Jaeger
+    LS -.->|W3C / B3 Trace Context| Jaeger
     TS -.->|JSON Logs| ELK
     LS -.->|JSON Logs| ELK
 ```
@@ -72,10 +72,10 @@ flowchart TD
 
 | Rule | Description | Outcome |
 | :--- | :--- | :--- |
-| **Negative / Zero Amount** | Transaction `amount <= 0.00` | `REJECTED` (`Amount must be strictly positive`) |
-| **Large / Suspicious Amount** | Transaction `amount > 10,000.00` | `REJECTED` (`Amount exceeds maximum transaction threshold of 10,000.00`) |
-| **Velocity Check (Rate Limit)** | Same `accountId` submits `> 5` transactions within `60 seconds` | `REJECTED` (`Rate limit exceeded: maximum 5 transactions per 60s`) |
-| **Duplicate Transaction** | Transaction with identical `id` already finalized in ledger | `REJECTED` (`Transaction already exists in ledger`) |
+| **Negative / Zero Amount** | Transaction `amount <= 0.00` | `REJECTED` (`Amount must be strictly greater than zero.`) |
+| **Large / Suspicious Amount** | Transaction `amount > 10,000.00` | `REJECTED` (`Amount exceeds maximum transaction threshold of 10,000.00.`) |
+| **Velocity Check (Rate Limit)** | Same `accountId` submits `> 5` transactions within `60 seconds` | `REJECTED` (`Rate limit exceeded: more than 5 transactions within 60s sliding window for account.`) |
+| **Duplicate Transaction** | Same `id` already in local store (`transaction-service`) or PostgreSQL ledger (`ledger-service`) | `409 Conflict` at ingestion, or `REJECTED` (`Transaction with the specified ID already exists.`) in ledger |
 | **Valid Transaction** | Positive amount `<= 10,000.00` within rate limits | `PROCESSED` (Persisted to PostgreSQL ledger) |
 
 ---
@@ -98,7 +98,8 @@ FinFlow/
 ├── docker-compose.yml                    # Full stack (Kafka KRaft, Postgres, Jaeger, ELK, Apps)
 ├── k8s/                                  # Production Kubernetes Declarative Manifests
 ├── load-test/                            # k6 Performance & Latency Benchmark Scripts
-├── docs/                                 # Technical Specifications and Timeline Log
+├── scripts/                              # Manifest validation utilities
+├── docs/                                 # Technical Specifications, Runbooks, and Timeline Log
 │   └── timeline.md
 └── .github/workflows/                    # GitHub Actions CI/CD Pipeline
     └── ci.yml
@@ -109,34 +110,37 @@ FinFlow/
 ## Quick Start (Docker Compose)
 
 ### Prerequisites
+- Java 21 & Maven 3.9+ (to build the service JARs packaged by the Dockerfiles)
 - Docker Engine 24+ & Docker Compose v2+
 - 4GB+ available RAM
 
-### 1. Launch the Stack
+### 1. Build Artifacts & Launch the Stack
 
 ```bash
-docker compose up -d
+mvn clean package -DskipTests
+docker compose up -d --build
 ```
 
 ### 2. Verify Health Status
 
 ```bash
 # Check service health
+curl http://localhost:8080/actuator/health
 curl http://localhost:8081/actuator/health
-curl http://localhost:8082/actuator/health
 ```
 
 ### 3. Exposed Ports
 
 | Component | Port | Description |
 | :--- | :--- | :--- |
-| `transaction-service` | `8081` | REST API (`/transactions`, `/actuator`) |
-| `ledger-service` | `8082` | Actuator & Metrics (`/actuator`) |
-| `kafka` | `9092` | Kafka Broker (KRaft mode) |
-| `postgres` | `5432` | PostgreSQL 16 (`finflow_ledger`) |
-| `jaeger` | `16686` | Distributed Tracing UI |
+| `transaction-service` | `8080` | REST API (`/transactions`, `/actuator`) |
+| `ledger-service` | `8081` | Actuator & Metrics (`/actuator`) |
+| `kafka` | `9092`, `29092` | Kafka Broker (KRaft mode; `29092` host listener) |
+| `postgres` | `5432` | PostgreSQL 16 (`finflow_db`) |
+| `jaeger` | `16686`, `9411`, `4317`, `4318` | Distributed Tracing UI (`16686`), Zipkin (`9411`), OTLP (`4317`/`4318`) |
 | `kibana` | `5601` | Centralized Log Aggregation UI |
-| `elasticsearch` | `9200` | Elasticsearch Engine |
+| `elasticsearch` | `9200`, `9300` | Elasticsearch Engine |
+| `logstash` | `5000`, `9600` | Logstash TCP/UDP (`5000`) & Monitoring API (`9600`) |
 
 ---
 
@@ -145,7 +149,7 @@ curl http://localhost:8082/actuator/health
 ### 1. Submit a Valid Transaction (`PROCESSED`)
 
 ```bash
-curl -i -X POST http://localhost:8081/transactions \
+curl -i -X POST http://localhost:8080/transactions \
   -H "Content-Type: application/json" \
   -d '{
     "id": "c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f",
@@ -153,7 +157,8 @@ curl -i -X POST http://localhost:8081/transactions \
     "amount": 250.00,
     "currency": "USD",
     "type": "DEBIT",
-    "timestamp": "2026-08-24T10:00:00Z"
+    "timestamp": "2026-08-24T10:00:00Z",
+    "status": "PENDING"
   }'
 ```
 
@@ -161,15 +166,19 @@ curl -i -X POST http://localhost:8081/transactions \
 ```json
 {
   "id": "c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f",
+  "accountId": "ACC-USER-100",
+  "amount": 250.00,
+  "currency": "USD",
+  "type": "DEBIT",
   "status": "PENDING",
-  "message": "Transaction accepted for asynchronous processing"
+  "timestamp": "2026-08-24T10:00:00Z"
 }
 ```
 
 ### 2. Check Transaction Status
 
 ```bash
-curl -s http://localhost:8081/transactions/c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f
+curl -s http://localhost:8080/transactions/c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f
 ```
 
 **Response (`200 OK`):**
@@ -181,14 +190,15 @@ curl -s http://localhost:8081/transactions/c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f
   "currency": "USD",
   "type": "DEBIT",
   "status": "PROCESSED",
-  "rejectionReason": null
+  "timestamp": "2026-08-24T10:00:00Z",
+  "processedAt": "2026-11-17T18:41:37.335835479Z"
 }
 ```
 
 ### 3. Submit a Suspicious / Large Transaction (`REJECTED`)
 
 ```bash
-curl -i -X POST http://localhost:8081/transactions \
+curl -i -X POST http://localhost:8080/transactions \
   -H "Content-Type: application/json" \
   -d '{
     "id": "f8abff63-5dfd-4d3c-8e09-5cc4fc5b8efd",
@@ -196,16 +206,17 @@ curl -i -X POST http://localhost:8081/transactions \
     "amount": 15000.00,
     "currency": "USD",
     "type": "DEBIT",
-    "timestamp": "2026-08-24T10:01:00Z"
+    "timestamp": "2026-08-24T10:01:00Z",
+    "status": "PENDING"
   }'
 ```
 
 **Query Status:**
 ```bash
-curl -s http://localhost:8081/transactions/f8abff63-5dfd-4d3c-8e09-5cc4fc5b8efd
+curl -s http://localhost:8080/transactions/f8abff63-5dfd-4d3c-8e09-5cc4fc5b8efd
 ```
 
-**Response:**
+**Response (`200 OK`):**
 ```json
 {
   "id": "f8abff63-5dfd-4d3c-8e09-5cc4fc5b8efd",
@@ -214,7 +225,9 @@ curl -s http://localhost:8081/transactions/f8abff63-5dfd-4d3c-8e09-5cc4fc5b8efd
   "currency": "USD",
   "type": "DEBIT",
   "status": "REJECTED",
-  "rejectionReason": "Amount exceeds maximum transaction threshold of 10,000.00."
+  "rejectionReason": "Amount exceeds maximum transaction threshold of 10,000.00.",
+  "timestamp": "2026-08-24T10:01:00Z",
+  "processedAt": "2026-11-17T18:41:39.200555775Z"
 }
 ```
 
@@ -229,11 +242,11 @@ Open [http://localhost:16686](http://localhost:16686) in your browser:
 3. Inspect `traceId`, `spanId`, and latency bottlenecks.
 
 ### Centralized Logging & RCA (Kibana)
-Open [http://localhost:5601](http://localhost:5601) in your browser:
+Services emit structured JSON logs to stdout via `LogstashEncoder` (`traceId`, `spanId`, `correlationId`, `accountId`, `service`), and Logstash is configured on TCP/UDP port `5000` to route logs to `finflow-logs-*` in Elasticsearch. Open [http://localhost:5601](http://localhost:5601) in your browser:
 1. Navigate to **Discover** and select index pattern `finflow-logs-*`.
-2. Filter logs for a specific transaction ID:
+2. Filter logs by `traceId`, `correlationId`, `accountId`, or search the transaction ID in `message`:
    ```text
-   transactionId: "c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f"
+   message: "c3a2e5d8-7b91-4c12-9e8a-1a2b3c4d5e6f"
    ```
 3. Correlate across services via `traceId` or `correlationId` to diagnose root cause in seconds.
 
@@ -267,7 +280,10 @@ kubectl get pods -n finflow
 
 ## Load Testing (k6)
 
-A parameterized k6 load test script is available in `load-test/k6-transactions-test.js`.
+A parameterized k6 load test script is available in `load-test/k6-transactions-test.js` (defaults to `BASE_URL=http://localhost:8080`). It executes three sequential scenarios over `5m08.9s`:
+1. `smoke_warmup`: 5 constant VUs for 30s
+2. `ramp_up_load`: Ramps 20 → 50 → 100 VUs → 0 over 3m
+3. `spike_test`: Burst up to 150 VUs over 1m20s
 
 ### Run Load Test
 ```bash
@@ -275,12 +291,20 @@ k6 run load-test/k6-transactions-test.js
 ```
 
 ### Benchmark Results
-<!-- TODO: record real p50/p95/p99 latency and throughput from load-test/results after executing against target hardware -->
-- **Target Concurrency**: Ramped up to 50 VUs
-- **Throughput**: `<!-- TODO: record real requests/sec -->`
-- **p50 Latency**: `<!-- TODO: record real p50 ms -->`
-- **p95 Latency**: `<!-- TODO: record real p95 ms -->`
-- **p99 Latency**: `<!-- TODO: record real p99 ms -->`
+Measured locally against the full `docker-compose.yml` stack (`http://localhost:8080`):
+- **Total Requests (`http_reqs`)**: `268,143` (`267,338` `202 Accepted`, `804` request timeouts during the 150-VU spike, `1` setup healthcheck)
+- **Throughput**: `867.94 req/s` (`865.33 accepted tx/s`)
+- **Error Rate (`http_req_failed`)**: `0.29%` (`transaction_success_rate`: `99.70%`, `checks`: `99.70%`)
+- **p50 Latency (`http_req_duration{status:202}`)**: `2.1 ms` (threshold `< 50 ms`)
+- **p95 Latency (`http_req_duration{status:202}`)**: `10.75 ms` (threshold `< 150 ms`)
+- **p99 Latency (`http_req_duration{status:202}`)**: `90.87 ms` (threshold `< 300 ms`)
+- **Threshold Status**: All 5 configured k6 thresholds passed
+
+**Test Environment & Hardware Specs**:
+- **CPU**: AMD Ryzen 7 6800HS with Radeon Graphics (8 cores / 16 logical processors)
+- **Memory**: 16 GB host RAM (15.25 GiB usable; ~7.4 GiB allocated to Docker Desktop WSL2 VM)
+- **OS**: Windows 11 Home Single Language (`amd64`)
+- **Runtime**: Docker Desktop 4.82.0 (Docker Engine 29.6.1), `eclipse-temurin:21-jre-alpine` containers, `k6 v2.4.0`
 
 ---
 
@@ -290,9 +314,10 @@ k6 run load-test/k6-transactions-test.js
 ```bash
 mvn clean verify
 ```
+*(Run unit tests and JaCoCo coverage checks without Docker Testcontainers integration tests via `mvn clean verify -DskipITs`.)*
 
 ### JaCoCo Coverage Enforcement
-JaCoCo rule enforcement is configured at `>= 80%` line and branch coverage across all services. Build fails automatically if coverage drops below threshold.
+`jacoco-maven-plugin:0.8.12` enforces `>= 80%` (`0.80`) minimum line and branch coverage per bundle during `verify` (excluding `**/config/**`, `**/dto/**`, `**/events/**`, `**/enums/**`, `**/model/**`, `**/entity/**`, and `**/*Application.*`). Because `common` consists solely of DTOs, events, and enums, 0 classes are analyzed in `common`, while `transaction-service` and `ledger-service` are enforced against the `0.80` thresholds. Build fails automatically if coverage drops below threshold.
 
 View generated HTML reports at:
 - `transaction-service/target/site/jacoco/index.html`
