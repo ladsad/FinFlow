@@ -107,7 +107,7 @@
                             <exclude>**/*IT.java</exclude>
                             <exclude>**/*IntegrationTest.java</exclude>
                         </excludes>
-                        <argLine>@{surefireArgLine} -XX:+EnableDynamicAgentLoading</argLine>
+                        <argLine>@{surefireArgLine} -Xms64m -Xmx512m -XX:+EnableDynamicAgentLoading</argLine>
                     </configuration>
                 </plugin>
                 <!-- Maven Failsafe Plugin (Integration Tests) -->
@@ -128,7 +128,7 @@
                             <include>**/*IT.java</include>
                             <include>**/*IntegrationTest.java</include>
                         </includes>
-                        <argLine>@{failsafeArgLine} -XX:+EnableDynamicAgentLoading</argLine>
+                        <argLine>@{failsafeArgLine} -Xms64m -Xmx512m -XX:+EnableDynamicAgentLoading</argLine>
                     </configuration>
                 </plugin>
                 <!-- JaCoCo Code Coverage Plugin Configuration -->

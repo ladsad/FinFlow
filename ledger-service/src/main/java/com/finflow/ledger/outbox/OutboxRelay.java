@@ -81,6 +81,10 @@ public class OutboxRelay {
                 try {
                     CompletableFuture<SendResult<String, String>> future = outboxKafkaTemplate.send(record);
                     inFlight.add(new InFlightEvent(event, future));
+                    if (future.isCompletedExceptionally() && !isNonRetriable(extractCompletionException(future))) {
+                        brokerUnavailable = true;
+                        break;
+                    }
                 } catch (Exception ex) {
                     if (isNonRetriable(ex)) {
                         log.error("Non-retriable outbox send failure for event [{}], marking FAILED: {}",
@@ -164,6 +168,15 @@ public class OutboxRelay {
     private static String extractMessage(Throwable throwable) {
         String msg = throwable.getMessage();
         return (msg != null && !msg.isBlank()) ? msg : throwable.getClass().getSimpleName();
+    }
+
+    private static Throwable extractCompletionException(CompletableFuture<?> future) {
+        try {
+            future.getNow(null);
+            return null;
+        } catch (Exception ex) {
+            return ex.getCause() != null ? ex.getCause() : ex;
+        }
     }
 
     private record InFlightEvent(OutboxEvent event, CompletableFuture<SendResult<String, String>> future) {

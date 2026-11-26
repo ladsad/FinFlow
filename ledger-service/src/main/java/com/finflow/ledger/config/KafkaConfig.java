@@ -117,7 +117,7 @@ public class KafkaConfig {
     public KafkaTemplate<String, String> outboxKafkaTemplate(
             @Qualifier("outboxProducerFactory") ProducerFactory<String, String> outboxProducerFactory) {
         KafkaTemplate<String, String> template = new KafkaTemplate<>(outboxProducerFactory);
-        template.setObservationEnabled(true);
+        template.setObservationEnabled(false);
         return template;
     }
 
