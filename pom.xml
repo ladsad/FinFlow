@@ -1,31 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<project 
+    xmlns="http://maven.apache.org/POM/4.0.0"
+         
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
                              https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>3.3.2</version>
-        <relativePath/> <!-- Lookup parent from repository -->
+        <relativePath/>
+        <!-- Lookup parent from repository -->
     </parent>
-
     <groupId>com.finflow</groupId>
     <artifactId>finflow-parent</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
-
     <name>FinFlow :: Parent POM</name>
     <description>Root Multi-Module Maven Project for FinFlow Event-Driven Transaction System</description>
-
     <modules>
         <module>common</module>
         <module>transaction-service</module>
         <module>ledger-service</module>
     </modules>
-
     <properties>
         <!-- Java & Encoding Settings -->
         <java.version>21</java.version>
@@ -33,25 +31,21 @@
         <maven.compiler.parameters>true</maven.compiler.parameters>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-
         <!-- Core Dependency Versions -->
-        <testcontainers.version>1.20.4</testcontainers.version>
+        <testcontainers.version>1.21.4</testcontainers.version>
         <logstash-logback-encoder.version>7.4</logstash-logback-encoder.version>
         <awaitility.version>4.2.1</awaitility.version>
         <jacoco-maven-plugin.version>0.8.12</jacoco-maven-plugin.version>
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.2.5</maven-surefire-plugin.version>
         <maven-failsafe-plugin.version>3.2.5</maven-failsafe-plugin.version>
-
         <!-- JaCoCo Coverage Thresholds -->
         <jacoco.line.covered.ratio>0.80</jacoco.line.covered.ratio>
         <jacoco.branch.covered.ratio>0.80</jacoco.branch.covered.ratio>
-
         <!-- ArgLines for late evaluation in Surefire and Failsafe plugins -->
         <surefireArgLine></surefireArgLine>
         <failsafeArgLine></failsafeArgLine>
     </properties>
-
     <dependencyManagement>
         <dependencies>
             <!-- FinFlow Shared Submodules -->
@@ -60,7 +54,6 @@
                 <artifactId>common</artifactId>
                 <version>${project.version}</version>
             </dependency>
-
             <!-- Testcontainers Bill of Materials (BOM) -->
             <dependency>
                 <groupId>org.testcontainers</groupId>
@@ -69,14 +62,12 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-
             <!-- Centralized Structured JSON Logging for ELK Stack -->
             <dependency>
                 <groupId>net.logstash.logback</groupId>
                 <artifactId>logstash-logback-encoder</artifactId>
                 <version>${logstash-logback-encoder.version}</version>
             </dependency>
-
             <!-- Awaitility for Asynchronous Verification in Integration Tests -->
             <dependency>
                 <groupId>org.awaitility</groupId>
@@ -86,7 +77,6 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
-
     <build>
         <pluginManagement>
             <plugins>
@@ -103,7 +93,6 @@
                         </compilerArgs>
                     </configuration>
                 </plugin>
-
                 <!-- Maven Surefire Plugin (Unit Tests) -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -121,7 +110,6 @@
                         <argLine>@{surefireArgLine} -XX:+EnableDynamicAgentLoading</argLine>
                     </configuration>
                 </plugin>
-
                 <!-- Maven Failsafe Plugin (Integration Tests) -->
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -143,7 +131,6 @@
                         <argLine>@{failsafeArgLine} -XX:+EnableDynamicAgentLoading</argLine>
                     </configuration>
                 </plugin>
-
                 <!-- JaCoCo Code Coverage Plugin Configuration -->
                 <plugin>
                     <groupId>org.jacoco</groupId>
@@ -234,7 +221,6 @@
                         </execution>
                     </executions>
                 </plugin>
-
                 <!-- Spring Boot Maven Plugin for Layered Container Images -->
                 <plugin>
                     <groupId>org.springframework.boot</groupId>
@@ -247,7 +233,6 @@
                 </plugin>
             </plugins>
         </pluginManagement>
-
         <!-- Plugins active in all child modules -->
         <plugins>
             <plugin>
