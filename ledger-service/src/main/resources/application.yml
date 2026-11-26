@@ -28,7 +28,7 @@ spring:
     consumer:
       group-id: ${SPRING_KAFKA_CONSUMER_GROUP_ID:ledger-service-group}
       auto-offset-reset: earliest
-      enable-auto-commit: true
+      enable-auto-commit: false
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
@@ -57,7 +57,13 @@ finflow:
   kafka:
     topics:
       transactions-created: transactions.created
+      transactions-created-dlt: transactions.created.DLT
       transactions-processed: transactions.processed
+    dlt:
+      max-retries: 3
+      initial-interval-ms: 500
+      multiplier: 2.0
+      max-interval-ms: 5000
   rate-limiter:
     window-seconds: 60
     max-requests: 5

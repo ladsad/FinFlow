@@ -13,6 +13,7 @@ data:
   SPRING_KAFKA_CONSUMER_GROUP_ID_LEDGER: "ledger-service-group"
   KAFKA_TOPIC_CREATED: "transactions.created"
   KAFKA_TOPIC_PROCESSED: "transactions.processed"
+  KAFKA_TOPIC_CREATED_DLT: "transactions.created.DLT"
 
   # PostgreSQL Configuration
   SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres-service:5432/finflow_db"
