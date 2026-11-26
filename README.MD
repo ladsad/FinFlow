@@ -33,6 +33,7 @@ flowchart TD
     subgraph "Kafka Event Backbone (KRaft)"
         TopicCreated[["Topic: transactions.created<br>Partitioned by accountId"]]
         TopicProcessed[["Topic: transactions.processed<br>Partitioned by accountId"]]
+        TopicDLT[["Topic: transactions.created.DLT<br>Poison-Pill Dead-Letter Topic"]]
     end
 
     subgraph "Ledger Service (Port 8081)"
@@ -40,14 +41,14 @@ flowchart TD
         VE["Validation Engine<br>• Amount bounds<br>• Velocity check"]
         RL["Sliding Window<br>Rate Limiter"]
         LS["LedgerService"]
-        LP["Kafka Producer<br>transactions.processed"]
-        PG[("PostgreSQL 16<br>Ledger DB")]
+        OR["OutboxRelay (@Scheduled)<br>FOR UPDATE SKIP LOCKED"]
+        PG[("PostgreSQL 16<br>ledger_entries + outbox_events<br>(Flyway V1/V2, validate)")]
         
         LC --> VE
         VE --> RL
         VE --> LS
-        LS --> PG
-        LS --> LP
+        LS -->|Single @Transactional| PG
+        OR -->|Poll PENDING / Mark SENT| PG
     end
 
     subgraph "Observability Stack"
@@ -58,7 +59,8 @@ flowchart TD
     Client -->|1. Submit Transaction| TC
     TP -->|2. Emit Event| TopicCreated
     TopicCreated -->|3. Consume Event| LC
-    LP -->|4. Emit Outcome| TopicProcessed
+    LC -.->|Deser Error / 3x Retry Exhausted| TopicDLT
+    OR -->|4. Emit Outcome + __TypeId__| TopicProcessed
     TopicProcessed -->|5. Update Local Status| TC_Sub
     Client -->|6. Query Status| TC
     
@@ -89,11 +91,11 @@ FinFlow/
 ├── transaction-service/                  # Ingestion API, Local Store, Producer & Consumer
 │   ├── Dockerfile
 │   └── src/
-├── ledger-service/                       # Rejection Rules, Rate Limiter, JPA Persistence
+├── ledger-service/                       # Rejection Rules, Rate Limiter, JPA Persistence & Outbox
 │   ├── Dockerfile
 │   └── src/
+│       └── main/resources/db/migration/  # Flyway schema migrations (V1, V2)
 ├── docker/                               # Infrastructure Configuration
-│   ├── postgres/init.sql                 # DDL schema initialization
 │   └── logstash/logstash.conf            # JSON Logstash ingestion pipeline
 ├── docker-compose.yml                    # Full stack (Kafka KRaft, Postgres, Jaeger, ELK, Apps)
 ├── k8s/                                  # Production Kubernetes Declarative Manifests
@@ -290,15 +292,22 @@ A parameterized k6 load test script is available in `load-test/k6-transactions-t
 k6 run load-test/k6-transactions-test.js
 ```
 
-### Benchmark Results
-Measured locally against the full `docker-compose.yml` stack (`http://localhost:8080`):
-- **Total Requests (`http_reqs`)**: `268,143` (`267,338` `202 Accepted`, `804` request timeouts during the 150-VU spike, `1` setup healthcheck)
-- **Throughput**: `867.94 req/s` (`865.33 accepted tx/s`)
-- **Error Rate (`http_req_failed`)**: `0.29%` (`transaction_success_rate`: `99.70%`, `checks`: `99.70%`)
-- **p50 Latency (`http_req_duration{status:202}`)**: `2.1 ms` (threshold `< 50 ms`)
-- **p95 Latency (`http_req_duration{status:202}`)**: `10.75 ms` (threshold `< 150 ms`)
-- **p99 Latency (`http_req_duration{status:202}`)**: `90.87 ms` (threshold `< 300 ms`)
-- **Threshold Status**: All 5 configured k6 thresholds passed
+### Benchmark Results (Reliability Tax: Baseline vs. Transactional Outbox + Flyway + DLT)
+
+Measured locally against the full `docker-compose.yml` stack (`k6 run load-test/k6-transactions-test.js`, 5m05s, up to 150 VUs):
+
+| Metric | Baseline (Dual-Write) | Outbox + Flyway + DLT | Delta | Threshold |
+| :--- | :---: | :---: | :---: | :---: |
+| **Total Requests (`http_reqs`)** | `268,143` | `246,124` | `-8.2%` | — |
+| **Accepted (`202 Accepted`)** | `267,338` | `245,129` | `-8.3%` | `> 0` |
+| **Throughput** | `867.94 req/s` | `806.80 req/s` | `-7.0%` | — |
+| **Error Rate (`http_req_failed`)** | `0.29%` | `0.40%` | `+0.11 pp` | `< 1.00%` ✓ |
+| **p50 Latency (`status:202`)** | `2.10 ms` | `1.41 ms` | `-0.69 ms` | `< 50 ms` ✓ |
+| **p95 Latency (`status:202`)** | `10.75 ms` | `27.40 ms` | `+16.65 ms` | `< 150 ms` ✓ |
+| **p99 Latency (`status:202`)** | `90.87 ms` | `223.41 ms` | `+132.54 ms` | `< 300 ms` ✓ |
+| **All Thresholds Passed** | YES | YES | — | PASS ✓ |
+
+**Trade-off Analysis**: Adding atomic dual-table persistence (`ledger_entries` + `outbox_events`), `FOR UPDATE SKIP LOCKED` relay polling, and `enable-auto-commit=false` (`AckMode.RECORD`) introduced a **~7.0% throughput tax** and higher tail latency during the 150-VU spike on shared single-host Docker resources while keeping p50 at `1.41 ms` and passing every SLA threshold—in exchange for eliminating dual-write event loss and consumer poison-pill blocking.
 
 **Test Environment & Hardware Specs**:
 - **CPU**: AMD Ryzen 7 6800HS with Radeon Graphics (8 cores / 16 logical processors)
