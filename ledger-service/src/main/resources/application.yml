@@ -48,6 +48,12 @@ spring:
       observation-enabled: true
 
 finflow:
+  outbox:
+    scheduling-enabled: true
+    poll-interval-ms: 100
+    batch-size: 100
+    send-timeout-ms: 5000
+    max-batches-per-poll: 10
   kafka:
     topics:
       transactions-created: transactions.created

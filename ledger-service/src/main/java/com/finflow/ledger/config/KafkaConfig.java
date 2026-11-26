@@ -5,10 +5,12 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.config.TopicBuilder;
@@ -34,6 +36,9 @@ public class KafkaConfig {
     @Value("${finflow.kafka.topics.transactions-processed:transactions.processed}")
     private String transactionsProcessedTopic;
 
+    @Value("${finflow.outbox.send-timeout-ms:5000}")
+    private int outboxSendTimeoutMs;
+
     @Bean
     public NewTopic transactionsCreatedTopic() {
         return TopicBuilder.name(transactionsCreatedTopic)
@@ -51,6 +56,7 @@ public class KafkaConfig {
     }
 
     @Bean
+    @Primary
     public ProducerFactory<String, Object> producerFactory(KafkaProperties properties) {
         Map<String, Object> configProps = new HashMap<>(properties.buildProducerProperties(null));
         configProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
@@ -60,8 +66,31 @@ public class KafkaConfig {
     }
 
     @Bean
+    @Primary
     public KafkaTemplate<String, Object> kafkaTemplate(ProducerFactory<String, Object> producerFactory) {
         KafkaTemplate<String, Object> template = new KafkaTemplate<>(producerFactory);
+        template.setObservationEnabled(true);
+        return template;
+    }
+
+    @Bean("outboxProducerFactory")
+    public ProducerFactory<String, String> outboxProducerFactory(KafkaProperties properties) {
+        Map<String, Object> configProps = new HashMap<>(properties.buildProducerProperties(null));
+        int requestTimeoutMs = Math.max(1000, outboxSendTimeoutMs / 2);
+        configProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        configProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        configProps.put(ProducerConfig.ACKS_CONFIG, "all");
+        configProps.put(ProducerConfig.ENABLE_IDEMPOTENCE_CONFIG, true);
+        configProps.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, outboxSendTimeoutMs);
+        configProps.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, requestTimeoutMs);
+        configProps.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, Math.max(outboxSendTimeoutMs, requestTimeoutMs + 1000));
+        return new DefaultKafkaProducerFactory<>(configProps);
+    }
+
+    @Bean("outboxKafkaTemplate")
+    public KafkaTemplate<String, String> outboxKafkaTemplate(
+            @Qualifier("outboxProducerFactory") ProducerFactory<String, String> outboxProducerFactory) {
+        KafkaTemplate<String, String> template = new KafkaTemplate<>(outboxProducerFactory);
         template.setObservationEnabled(true);
         return template;
     }
