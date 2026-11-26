@@ -1,17 +1,23 @@
 package com.finflow.ledger.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finflow.common.events.TransactionCreatedEvent;
 import com.finflow.common.events.TransactionProcessedEvent;
 import com.finflow.ledger.entity.LedgerEntry;
-import com.finflow.ledger.kafka.TransactionProcessedProducer;
+import com.finflow.ledger.entity.OutboxEvent;
+import com.finflow.ledger.entity.OutboxStatus;
 import com.finflow.ledger.repository.LedgerRepository;
+import com.finflow.ledger.repository.OutboxEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
 
 @Service
 public class LedgerServiceImpl implements LedgerService {
@@ -20,16 +26,22 @@ public class LedgerServiceImpl implements LedgerService {
 
     private final ValidationEngine validationEngine;
     private final LedgerRepository ledgerRepository;
-    private final TransactionProcessedProducer transactionProcessedProducer;
+    private final OutboxEventRepository outboxEventRepository;
+    private final ObjectMapper objectMapper;
+    private final String processedTopic;
 
     public LedgerServiceImpl(
             ValidationEngine validationEngine,
             LedgerRepository ledgerRepository,
-            TransactionProcessedProducer transactionProcessedProducer
+            OutboxEventRepository outboxEventRepository,
+            ObjectMapper objectMapper,
+            @Value("${finflow.kafka.topics.transactions-processed:transactions.processed}") String processedTopic
     ) {
         this.validationEngine = Objects.requireNonNull(validationEngine, "validationEngine must not be null");
         this.ledgerRepository = Objects.requireNonNull(ledgerRepository, "ledgerRepository must not be null");
-        this.transactionProcessedProducer = Objects.requireNonNull(transactionProcessedProducer, "transactionProcessedProducer must not be null");
+        this.outboxEventRepository = Objects.requireNonNull(outboxEventRepository, "outboxEventRepository must not be null");
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.processedTopic = Objects.requireNonNull(processedTopic, "processedTopic must not be null");
     }
 
     @Override
@@ -65,7 +77,26 @@ public class LedgerServiceImpl implements LedgerService {
                 processedAt
         );
 
-        transactionProcessedProducer.publishTransactionProcessed(processedEvent);
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(processedEvent);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize TransactionProcessedEvent for transaction " + event.id(), e);
+        }
+
+        OutboxEvent outboxEvent = OutboxEvent.builder()
+                .id(UUID.randomUUID())
+                .aggregateId(event.id())
+                .partitionKey(event.accountId())
+                .topic(processedTopic)
+                .eventType(TransactionProcessedEvent.class.getName())
+                .payload(payload)
+                .status(OutboxStatus.PENDING)
+                .retryCount(0)
+                .createdAt(processedAt)
+                .build();
+
+        outboxEventRepository.save(outboxEvent);
         return processedEvent;
     }
 }
