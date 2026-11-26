@@ -3,7 +3,6 @@ package com.finflow.ledger.outbox;
 import com.finflow.ledger.entity.OutboxEvent;
 import com.finflow.ledger.repository.OutboxEventRepository;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.errors.InvalidRecordException;
 import org.apache.kafka.common.errors.InvalidTopicException;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SerializationException;
@@ -154,8 +153,7 @@ public class OutboxRelay {
         while (current != null) {
             if (current instanceof SerializationException
                     || current instanceof RecordTooLargeException
-                    || current instanceof InvalidTopicException
-                    || current instanceof InvalidRecordException) {
+                    || current instanceof InvalidTopicException) {
                 return true;
             }
             current = current.getCause();
