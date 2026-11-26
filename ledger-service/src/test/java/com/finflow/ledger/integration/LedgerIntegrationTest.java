@@ -35,6 +35,7 @@ import org.testcontainers.utility.DockerImageName;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -117,7 +118,7 @@ class LedgerIntegrationTest {
         UUID txId = UUID.randomUUID();
         String accountId = "ACC-OK-" + UUID.randomUUID().toString().substring(0, 8);
         BigDecimal amount = new BigDecimal("450.00");
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         TransactionCreatedEvent event = new TransactionCreatedEvent(
                 txId,
