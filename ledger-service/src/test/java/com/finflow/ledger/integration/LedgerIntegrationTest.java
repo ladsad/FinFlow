@@ -8,6 +8,7 @@ import com.finflow.common.events.TransactionProcessedEvent;
 import com.finflow.ledger.entity.LedgerEntry;
 import com.finflow.ledger.ratelimit.SlidingWindowRateLimiter;
 import com.finflow.ledger.repository.LedgerRepository;
+import com.finflow.ledger.repository.OutboxEventRepository;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -74,6 +75,9 @@ class LedgerIntegrationTest {
     private LedgerRepository ledgerRepository;
 
     @Autowired
+    private OutboxEventRepository outboxEventRepository;
+
+    @Autowired
     private SlidingWindowRateLimiter rateLimiter;
 
     @Value("${finflow.kafka.topics.transactions-created:transactions.created}")
@@ -86,6 +90,7 @@ class LedgerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        outboxEventRepository.deleteAll();
         ledgerRepository.deleteAll();
         rateLimiter.reset();
 
@@ -190,7 +195,7 @@ class LedgerIntegrationTest {
             assertThat(entryOpt).isPresent();
             LedgerEntry entry = entryOpt.get();
             assertThat(entry.getStatus()).isEqualTo(TransactionStatus.REJECTED);
-            assertThat(entry.getRejectionReason()).isEqualTo(RejectionReason.INVALID_AMOUNT_NEGATIVE_OR_ZERO.name());
+            assertThat(entry.getRejectionReason()).isEqualTo(RejectionReason.INVALID_AMOUNT_NEGATIVE_OR_ZERO.getDescription());
         });
 
         // Verify processed event
@@ -200,7 +205,7 @@ class LedgerIntegrationTest {
             for (ConsumerRecord<String, TransactionProcessedEvent> record : records) {
                 if (record.value() != null && txId.equals(record.value().id())) {
                     assertThat(record.value().status()).isEqualTo(TransactionStatus.REJECTED);
-                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.INVALID_AMOUNT_NEGATIVE_OR_ZERO.name());
+                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.INVALID_AMOUNT_NEGATIVE_OR_ZERO.getDescription());
                     found = true;
                     break;
                 }
@@ -231,7 +236,7 @@ class LedgerIntegrationTest {
             Optional<LedgerEntry> entryOpt = ledgerRepository.findById(txId);
             assertThat(entryOpt).isPresent();
             assertThat(entryOpt.get().getStatus()).isEqualTo(TransactionStatus.REJECTED);
-            assertThat(entryOpt.get().getRejectionReason()).isEqualTo(RejectionReason.INVALID_AMOUNT_NEGATIVE_OR_ZERO.name());
+            assertThat(entryOpt.get().getRejectionReason()).isEqualTo(RejectionReason.INVALID_AMOUNT_NEGATIVE_OR_ZERO.getDescription());
         });
     }
 
@@ -258,7 +263,7 @@ class LedgerIntegrationTest {
             Optional<LedgerEntry> entryOpt = ledgerRepository.findById(txId);
             assertThat(entryOpt).isPresent();
             assertThat(entryOpt.get().getStatus()).isEqualTo(TransactionStatus.REJECTED);
-            assertThat(entryOpt.get().getRejectionReason()).isEqualTo(RejectionReason.EXCEEDS_MAX_AMOUNT_LIMIT.name());
+            assertThat(entryOpt.get().getRejectionReason()).isEqualTo(RejectionReason.EXCEEDS_MAX_AMOUNT_LIMIT.getDescription());
         });
 
         await().atMost(10, TimeUnit.SECONDS).pollInterval(Duration.ofMillis(200)).untilAsserted(() -> {
@@ -267,7 +272,7 @@ class LedgerIntegrationTest {
             for (ConsumerRecord<String, TransactionProcessedEvent> record : records) {
                 if (record.value() != null && txId.equals(record.value().id())) {
                     assertThat(record.value().status()).isEqualTo(TransactionStatus.REJECTED);
-                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.EXCEEDS_MAX_AMOUNT_LIMIT.name());
+                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.EXCEEDS_MAX_AMOUNT_LIMIT.getDescription());
                     found = true;
                     break;
                 }
@@ -322,7 +327,7 @@ class LedgerIntegrationTest {
             Optional<LedgerEntry> entry6Opt = ledgerRepository.findById(txId6);
             assertThat(entry6Opt).isPresent();
             assertThat(entry6Opt.get().getStatus()).isEqualTo(TransactionStatus.REJECTED);
-            assertThat(entry6Opt.get().getRejectionReason()).isEqualTo(RejectionReason.RATE_LIMIT_EXCEEDED.name());
+            assertThat(entry6Opt.get().getRejectionReason()).isEqualTo(RejectionReason.RATE_LIMIT_EXCEEDED.getDescription());
         });
 
         // Verify 6th Kafka processed event has status REJECTED
@@ -332,7 +337,7 @@ class LedgerIntegrationTest {
             for (ConsumerRecord<String, TransactionProcessedEvent> record : records) {
                 if (record.value() != null && txId6.equals(record.value().id())) {
                     assertThat(record.value().status()).isEqualTo(TransactionStatus.REJECTED);
-                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.RATE_LIMIT_EXCEEDED.name());
+                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.RATE_LIMIT_EXCEEDED.getDescription());
                     found = true;
                     break;
                 }
@@ -385,7 +390,7 @@ class LedgerIntegrationTest {
             for (ConsumerRecord<String, TransactionProcessedEvent> record : records) {
                 if (record.value() != null && txId.equals(record.value().id())
                         && record.value().status() == TransactionStatus.REJECTED) {
-                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.DUPLICATE_TRANSACTION_ID.name());
+                    assertThat(record.value().rejectionReason()).isEqualTo(RejectionReason.DUPLICATE_TRANSACTION_ID.getDescription());
                     foundDuplicateRejection = true;
                     break;
                 }
